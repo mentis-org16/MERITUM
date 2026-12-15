@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 const migration = await readFile(new URL("../supabase/migrations/001_init.sql", import.meta.url), "utf8");
+const requestsRoute = await readFile(new URL("../app/api/requests/route.ts", import.meta.url), "utf8");
 
 describe("Supabase transaction invariants", () => {
   it("locks an active code and inserts the report before consuming the allowed review", () => {
@@ -20,5 +21,12 @@ describe("Supabase transaction invariants", () => {
       expect(migration).toMatch(new RegExp(`alter table ${table} enable row level security`, "i"));
     }
     expect(migration).toMatch(/revoke all on function rate_limit_allow[\s\S]*?from public,anon,authenticated/i);
+  });
+
+  it("associates rebuild requests with an unexpired report token", () => {
+    expect(requestsRoute).toMatch(/input\.type===\"rebuild\"/);
+    expect(requestsRoute).toMatch(/reportToken/);
+    expect(requestsRoute).toMatch(/gt\(\"expires_at\",new Date\(\)\.toISOString\(\)\)/);
+    expect(requestsRoute).toMatch(/report_id:reportId/);
   });
 });
