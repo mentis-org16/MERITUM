@@ -55,21 +55,30 @@ ${input.jobDescription.slice(0, 6000)}
   let raw = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     if (provider === "gemini") {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": key },
-          signal: AbortSignal.timeout(50000),
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: "user", parts: [{ text: user }] }],
-            generationConfig: { responseMimeType: "application/json", maxOutputTokens: 5000 },
-          }),
-        },
-      );
-      if (!response.ok) {
-        console.warn("[llm] Provider request failed", { provider, status: response.status });
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const request = {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": key },
+        signal: AbortSignal.timeout(50000),
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 5000 },
+        }),
+      };
+      let response: Response | undefined;
+      for (let providerAttempt = 0; providerAttempt < 2; providerAttempt++) {
+        response = await fetch(url, request);
+        if (response.ok) break;
+        if (response.status === 503 && providerAttempt === 0) {
+          console.warn("[llm] Gemini temporarily unavailable; retrying once", { status: response.status });
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          continue;
+        }
+        break;
+      }
+      if (!response?.ok) {
+        console.warn("[llm] Provider request failed", { provider, status: response?.status ?? 0 });
         throw new Error("LLM_PROVIDER_ERROR");
       }
       const json = await response.json();

@@ -99,4 +99,31 @@ describe("LLM configuration and Gemini adapter", () => {
     expect(JSON.stringify(warning.mock.calls)).not.toContain("synthetic-secret-key");
     expect(JSON.stringify(warning.mock.calls)).not.toContain("private upstream details");
   });
+
+  it("retries one transient Gemini 503 and parses the successful response", async () => {
+    vi.stubEnv("LLM_PROVIDER", "gemini");
+    vi.stubEnv("LLM_MODEL", "gemini-3.5-flash-lite");
+    vi.stubEnv("LLM_API_KEY", "synthetic-test-key");
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }],
+      }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const parsed = await analyzeWithLLM({
+      text: "Synthetic resume with education, experience, and skills.",
+      mode: "general",
+      level: "3 to 8 years",
+      region: "Pakistan",
+      targetRole: "",
+      jobDescription: "",
+      rolePack: null,
+      anchors: null,
+    });
+
+    expect(parsed).toEqual(result);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
