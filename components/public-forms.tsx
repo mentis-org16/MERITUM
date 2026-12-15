@@ -1,9 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { reviewPrice } from "@/lib/config";
-
-const WHATSAPP_NUMBER = "923009853541";
+import { useRef, useState } from "react";
+import { reviewPrice, whatsappLink } from "@/lib/config";
 
 export function RequestCode() {
   const [open, setOpen] = useState(false);
@@ -11,6 +9,7 @@ export function RequestCode() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const submitting = useRef(false);
 
   function close() {
     if (!pending) {
@@ -21,17 +20,18 @@ export function RequestCode() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting.current) return;
     const trimmedName = name.trim();
     if (!trimmedName) {
       setError("Please enter your name.");
       return;
     }
 
-    const whatsappWindow = window.open("about:blank", "_blank", "noopener,noreferrer");
-    if (!whatsappWindow) {
-      setError("WhatsApp could not be opened. Please allow pop-ups and try again.");
-      return;
-    }
+    // Start the handoff from the original submit gesture. If the browser blocks
+    // the new tab, the same-tab navigation below still completes the handoff.
+    const whatsappWindow = window.open("about:blank", "_blank");
+    if (whatsappWindow) whatsappWindow.opener = null;
+    submitting.current = true;
     setPending(true);
     setError("");
     try {
@@ -44,14 +44,23 @@ export function RequestCode() {
       if (!response.ok) throw new Error(data.error || "Could not save your request.");
 
       const message = `Hey Zaidi, My name is ${trimmedName}, I would like a C.V review code`;
-      const link = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
-      whatsappWindow.location.href = link;
+      const link = whatsappLink(message);
+      if (whatsappWindow && !whatsappWindow.closed) {
+        try {
+          whatsappWindow.location.replace(link);
+        } catch {
+          window.location.assign(link);
+        }
+      } else {
+        window.location.assign(link);
+      }
       setName(trimmedName);
       setSubmitted(true);
     } catch (cause) {
-      whatsappWindow.close();
+      whatsappWindow?.close();
       setError(cause instanceof Error ? cause.message : "Could not submit your request.");
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   }
