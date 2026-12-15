@@ -1,1 +1,12 @@
-import {NextResponse} from "next/server";export async function GET(){return NextResponse.json({ok:true,aiConfigured:Boolean(process.env.LLM_API_KEY),provider:process.env.LLM_API_KEY?process.env.LLM_PROVIDER||"gemini":"awaiting-configuration"},{headers:{"cache-control":"no-store"}})}
+import { NextResponse } from "next/server";
+import { getLLMConfiguration } from "@/lib/llm";
+
+export async function GET() {
+  const { configured: aiConfigured, provider, model } = getLLMConfiguration();
+  return NextResponse.json({
+    ok: true,
+    aiConfigured,
+    provider: aiConfigured ? provider : "awaiting-configuration",
+    model: aiConfigured ? model : undefined,
+  }, { headers: { "cache-control": "no-store" } });
+}
