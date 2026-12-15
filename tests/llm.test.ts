@@ -73,4 +73,30 @@ describe("LLM configuration and Gemini adapter", () => {
       maxOutputTokens: 5000,
     });
   });
+
+  it("logs only the provider and HTTP status when upstream rejects a request", async () => {
+    vi.stubEnv("LLM_PROVIDER", "gemini");
+    vi.stubEnv("LLM_MODEL", "gemini-3.5-flash-lite");
+    vi.stubEnv("LLM_API_KEY", "synthetic-secret-key");
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response("private upstream details", { status: 403 })));
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(analyzeWithLLM({
+      text: "Synthetic resume with education, experience, and skills.",
+      mode: "general",
+      level: "3 to 8 years",
+      region: "Pakistan",
+      targetRole: "",
+      jobDescription: "",
+      rolePack: null,
+      anchors: null,
+    })).rejects.toThrow("LLM_PROVIDER_ERROR");
+
+    expect(warning).toHaveBeenCalledExactlyOnceWith("[llm] Provider request failed", {
+      provider: "gemini",
+      status: 403,
+    });
+    expect(JSON.stringify(warning.mock.calls)).not.toContain("synthetic-secret-key");
+    expect(JSON.stringify(warning.mock.calls)).not.toContain("private upstream details");
+  });
 });

@@ -68,7 +68,10 @@ ${input.jobDescription.slice(0, 6000)}
           }),
         },
       );
-      if (!response.ok) throw new Error("LLM_PROVIDER_ERROR");
+      if (!response.ok) {
+        console.warn("[llm] Provider request failed", { provider, status: response.status });
+        throw new Error("LLM_PROVIDER_ERROR");
+      }
       const json = await response.json();
       raw = json.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("") || "";
     } else if (provider === "openai") {
@@ -84,7 +87,10 @@ ${input.jobDescription.slice(0, 6000)}
           messages: [{ role: "system", content: systemPrompt }, { role: "user", content: user }],
         }),
       });
-      if (!response.ok) throw new Error("LLM_PROVIDER_ERROR");
+      if (!response.ok) {
+        console.warn("[llm] Provider request failed", { provider, status: response.status });
+        throw new Error("LLM_PROVIDER_ERROR");
+      }
       const json = await response.json();
       raw = json.choices?.[0]?.message?.content || "";
     } else {
