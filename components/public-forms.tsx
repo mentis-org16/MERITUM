@@ -1,2 +1,97 @@
-"use client";import {useState} from "react";import {reviewPrice} from "@/lib/config";
-export function RequestCode(){const [open,setOpen]=useState(false),[name,setName]=useState(""),[phone,setPhone]=useState(""),[error,setError]=useState(""),[pending,setPending]=useState(false),[link,setLink]=useState("");async function submit(e:React.FormEvent){e.preventDefault();setPending(true);setError("");try{const r=await fetch("/api/requests",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"code",name,whatsapp:phone,website:""})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not save your request.");const msg=`Assalam-o-Alaikum, I'd like a MERITUM code. Name: ${name}. Request ID: ${d.shortId||""}.`;setLink(`https://wa.me/${(process.env.NEXT_PUBLIC_WHATSAPP_NUMBER||"923009853541").replace(/\D/g,"")}?text=${encodeURIComponent(msg)}`)}catch(e){setError(e instanceof Error?e.message:"Could not submit request.")}finally{setPending(false)}}return <><button type="button" className="button button-primary" onClick={()=>{setOpen(true);setLink("")}}>Get a code <span aria-hidden="true">→</span></button>{open&&<div role="dialog" aria-modal="true" aria-labelledby="request-heading" onClick={e=>{if(e.target===e.currentTarget)setOpen(false)}} style={{position:"fixed",inset:0,zIndex:40,background:"#1d1d1dcc",display:"grid",placeItems:"center",padding:18}}><div style={{background:"var(--paper)",width:"min(100%,560px)",padding:"clamp(22px,5vw,40px)",maxHeight:"90vh",overflow:"auto"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"start"}}><div><p className="eyebrow">MERITUM / ACCESS</p><h2 id="request-heading" className="display" style={{fontSize:34,margin:"12px 0"}}>Request a code.</h2></div><button aria-label="Close" className="button" onClick={()=>setOpen(false)}>Close</button></div>{link?<><p>Your request is saved. Review price: <strong>PKR {reviewPrice()}</strong>. Pay as instructed on WhatsApp. Your code is sent after payment is confirmed.</p><p>Continue the conversation to receive payment instructions.</p><a className="button button-primary" href={link} target="_blank" rel="noreferrer">Open WhatsApp →</a></>:<form onSubmit={submit}><p style={{color:"var(--muted)"}}>Share your name so the owner can identify the request. A WhatsApp number is optional.</p><div className="field"><label htmlFor="req-name">Name</label><input id="req-name" value={name} onChange={e=>setName(e.target.value)} required maxLength={100} autoComplete="name"/></div><div className="field"><label htmlFor="req-whatsapp">WhatsApp number <span style={{fontWeight:400}}>(optional)</span></label><input id="req-whatsapp" value={phone} onChange={e=>setPhone(e.target.value)} maxLength={30} autoComplete="tel"/></div><div aria-hidden="true" style={{position:"absolute",left:"-10000px",width:1,height:1,overflow:"hidden"}}><label htmlFor="website">Website</label><input id="website" tabIndex={-1} autoComplete="off"/></div>{error&&<p role="alert" className="error">{error}</p>}<button className="button button-primary" type="submit" disabled={pending}>{pending?"Saving request…":"Continue to WhatsApp →"}</button><p className="eyebrow" style={{marginTop:18}}>PKR {reviewPrice()} · PAYMENT INSTRUCTIONS ON WHATSAPP</p></form>}</div></div>}</>}
+"use client";
+
+import { useState } from "react";
+import { reviewPrice } from "@/lib/config";
+
+const WHATSAPP_NUMBER = "923009853541";
+
+export function RequestCode() {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  function close() {
+    if (!pending) {
+      setOpen(false);
+      setError("");
+    }
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError("Please enter your name.");
+      return;
+    }
+
+    const whatsappWindow = window.open("about:blank", "_blank", "noopener,noreferrer");
+    if (!whatsappWindow) {
+      setError("WhatsApp could not be opened. Please allow pop-ups and try again.");
+      return;
+    }
+    setPending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/requests", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "code", name: trimmedName, website: "" }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save your request.");
+
+      const message = `Hey Zaidi!, my name is ${trimmedName}, i would like a C.V review`;
+      const link = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+      whatsappWindow.location.href = link;
+      setName(trimmedName);
+      setSubmitted(true);
+    } catch (cause) {
+      whatsappWindow.close();
+      setError(cause instanceof Error ? cause.message : "Could not submit your request.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="button button-primary" onClick={() => { setOpen(true); setSubmitted(false); setError(""); }}>
+        Get a code <span aria-hidden="true">→</span>
+      </button>
+      {open && (
+        <div className="request-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="request-heading" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+          <div className="request-modal-content">
+            <div className="request-modal-header">
+              <div>
+                <p className="eyebrow">MERITUM / ACCESS</p>
+                <h2 id="request-heading" className="display request-modal-title">Request a code</h2>
+              </div>
+              <button aria-label="Close request dialog" className="button" onClick={close}>Close</button>
+            </div>
+            {submitted ? (
+              <div className="request-success" role="status">
+                <p>Your request is saved. WhatsApp is open with a pre-filled message. Press Send in WhatsApp to contact Zaidi.</p>
+                <p>Review price: <strong>PKR {reviewPrice()}</strong>. Payment instructions are provided on WhatsApp.</p>
+                <button type="button" className="button" onClick={close}>Done</button>
+              </div>
+            ) : (
+              <form onSubmit={submit}>
+                <p className="request-description">Share your name so we can identify your request.</p>
+                <div className="field">
+                  <label htmlFor="req-name">Name <span aria-hidden="true">*</span></label>
+                  <input id="req-name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={100} autoComplete="name" />
+                </div>
+                {error && <p role="alert" className="error">{error}</p>}
+                <button className="button button-primary" type="submit" disabled={pending}>{pending ? "Opening WhatsApp…" : "Continue to WhatsApp →"}</button>
+                <p className="eyebrow request-payment">PKR {reviewPrice()} · PAYMENT INSTRUCTIONS ON WHATSAPP</p>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
