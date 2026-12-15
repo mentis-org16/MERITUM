@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseResume } from "@/lib/file-parser";
 import { codeHash, generateCode, ipKey, normalizeCode, publicToken, safeEqual, sameOrigin } from "@/lib/security";
 import { matchKeywords, scoreReview } from "@/lib/rubric";
-import type { LLMResult } from "@/lib/schemas";
+import { reviewFieldsSchema, type LLMResult } from "@/lib/schemas";
 
 const fixture = (name: string, ext: string) => readFile(new URL(`./fixtures/${name}.${ext}`, import.meta.url));
 const binary = async (name: string, ext: string) => {
@@ -88,6 +88,20 @@ describe("deterministic rubric", () => {
 });
 
 describe("codes and request boundaries", () => {
+  it("accepts omitted job-only fields from a general review form", () => {
+    const result = reviewFieldsSchema.safeParse({
+      mode: "general",
+      level: "Student or fresher",
+      region: "Pakistan",
+      targetRole: null,
+      jobDescription: null,
+      website: "",
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data).toMatchObject({ targetRole: "", jobDescription: "" });
+  });
+
   it("generates normalized codes from the approved alphabet and hashes equivalently", () => {
     process.env.CODE_PEPPER = "test-pepper";
     const code = generateCode();
