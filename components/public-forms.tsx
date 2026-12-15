@@ -43,7 +43,7 @@ export function RequestCode() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save your request.");
 
-      const message = `Hey Zaidi!, my name is ${trimmedName}, i would like a C.V review`;
+      const message = `Hey Zaidi, My name is ${trimmedName}, I would like a C.V review code`;
       const link = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
       whatsappWindow.location.href = link;
       setName(trimmedName);
