@@ -1,0 +1,126 @@
+import { readFile } from "node:fs/promises";
+import { describe, expect, it, vi } from "vitest";
+import { parseResume } from "@/lib/file-parser";
+import { codeHash, generateCode, ipKey, normalizeCode, publicToken, safeEqual, sameOrigin } from "@/lib/security";
+import { matchKeywords, scoreReview } from "@/lib/rubric";
+import type { LLMResult } from "@/lib/schemas";
+
+const fixture = (name: string, ext: string) => readFile(new URL(`./fixtures/${name}.${ext}`, import.meta.url));
+const binary = async (name: string, ext: string) => {
+  const value = await fixture(name, ext);
+  return Uint8Array.from(value).buffer as ArrayBuffer;
+};
+const textFixture = (name: string) => fixture(name, "txt").then((value) => value.toString("utf8"));
+const ai: LLMResult = {
+  isResume: true, injectionAttempt: false, summary: "The resume presents relevant experience and practical skills.",
+  ratings: { outcomes: { score: 2, reason: "Some outcomes are described." }, tools: { score: 2, reason: "Some tools are named." }, language: { score: 3, reason: "The language is clear." }, roleFit: { score: 2, reason: "Some related experience is present." } },
+  requiredKeywords: [], preferredKeywords: [], findings: [], rewrites: [],
+};
+const health = (words: number) => ({ type: "pdf" as const, pages: 1, columns: 1, tables: false, textBoxes: false, graphics: false, images: false, words, wordsPerPage: words, fonts: [], bytes: 1000 });
+const review = (text: string, injection = false) => scoreReview({ text, mode: "general", level: "3 to 8 years", region: "Pakistan", targetRole: "", ai, file: health(text.trim().split(/\s+/).length), injection });
+
+
+describe("synthetic document fixtures", () => {
+  it("parses a generated text PDF and DOCX without saving either file", async () => {
+    const pdf = await binary("strong", "pdf");
+    const parsedPdf = await parseResume(new File([pdf], "strong.pdf", { type: "application/pdf" }));
+    expect(parsedPdf.health.type).toBe("pdf");
+    expect(parsedPdf.health.words).toBeGreaterThan(150);
+    expect(parsedPdf.text).toContain("EXPERIENCE");
+
+    const docx = await binary("strong", "docx");
+    const parsedDocx = await parseResume(new File([docx], "strong.docx"));
+    expect(parsedDocx.health.type).toBe("docx");
+    expect(parsedDocx.text).toContain("Amina Rahman");
+  });
+
+  it("identifies the generated two-column layout and rejects an image-only scan", async () => {
+    const columns = await binary("two-column", "pdf");
+    const parsed = await parseResume(new File([columns], "two-column.pdf"));
+    expect(parsed.health.columns).toBe(2);
+
+    const scanned = await binary("scanned", "pdf");
+    await expect(parseResume(new File([scanned], "scanned.pdf"))).rejects.toThrow("SCANNED_PDF");
+  });
+
+  it("rejects a forged extension and an unsupported document", async () => {
+    await expect(parseResume(new File(["not a pdf"], "fake.pdf"))).rejects.toThrow("INVALID_FILE");
+    await expect(parseResume(new File(["legacy"], "resume.doc"))).rejects.toThrow("UNSUPPORTED_FILE");
+  });
+});
+
+describe("deterministic rubric", () => {
+  it("orders strong, average, and weak fixture scores sensibly and repeats deterministically", async () => {
+    const strong = await textFixture("strong");
+    const average = await textFixture("average");
+    const weak = await textFixture("weak");
+    const strongScore = review(strong).score;
+    expect(review(strong).score).toBe(strongScore);
+    expect(strongScore).toBeGreaterThan(review(average).score);
+    expect(review(average).score).toBeGreaterThan(review(weak).score);
+  });
+
+  it("applies an injection penalty that cannot increase the score", async () => {
+    const text = await textFixture("injection");
+    const baseline = scoreReview({ text, mode: "general", level: "3 to 8 years", region: "Pakistan", targetRole: "", ai, file: health(450), injection: false });
+    const injected = scoreReview({ text, mode: "general", level: "3 to 8 years", region: "Pakistan", targetRole: "", ai, file: health(450), injection: true });
+    expect(injected.score).toBe(baseline.score - 10);
+    expect(injected.findings.some((item) => item.id === "prompt-injection")).toBe(true);
+  });
+
+  it("drops invented evidence and keeps an exact quote after whitespace normalization", () => {
+    const result = { ...ai, findings: [
+      { category: "Impact", severity: "important" as const, evidence: "invented accomplishment", whyItMatters: "reason", howToFix: "fix" },
+      { category: "Impact", severity: "minor" as const, evidence: "Amina   Rahman", whyItMatters: "reason", howToFix: "fix" },
+    ] };
+    const report = scoreReview({ text: "Amina\nRahman has a resume", mode: "general", level: "1 to 3 years", region: "Pakistan", targetRole: "", ai: result, file: health(200) });
+    expect(report.findings.filter((item) => item.id.startsWith("ai-")).map((item) => item.evidence)).toEqual(["Amina   Rahman"]);
+  });
+
+  it("matches punctuation-heavy skill terms, aliases, and bullet placement", () => {
+    const text = "SKILLS\nJavaScript, C++, C#\nPROJECTS\n- Used Node.js and JS to ship a dashboard.";
+    const matches = matchKeywords(text, [
+      { term: "C++", aliases: [] }, { term: "C#", aliases: [] }, { term: "Node.js", aliases: ["Node"] }, { term: "JavaScript", aliases: ["JS"] },
+    ]);
+    expect(matches.map((x) => [x.term, x.found])).toEqual([["C++", true], ["C#", true], ["Node.js", true], ["JavaScript", true]]);
+    expect(matches.find((x) => x.term === "Node.js")?.weight).toBe(1);
+  });
+});
+
+describe("codes and request boundaries", () => {
+  it("generates normalized codes from the approved alphabet and hashes equivalently", () => {
+    process.env.CODE_PEPPER = "test-pepper";
+    const code = generateCode();
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
+    expect(normalizeCode(` ${code.toLowerCase().replace("-", " - ")} `)).toBe(code.replace("-", ""));
+    expect(codeHash(code)).toBe(codeHash(code.replace("-", "").toLowerCase()));
+    expect(codeHash(code)).not.toContain(code.replace("-", ""));
+    expect(safeEqual(codeHash(code), codeHash(code))).toBe(true);
+    expect(safeEqual("short", "different-length")).toBe(false);
+    expect(publicToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it("hashes rate-limit IP keys and enforces exact same-origin checks", () => {
+    process.env.IP_PEPPER = "test-ip-pepper";
+    expect(ipKey("203.0.113.8", "review")).not.toContain("203.0.113.8");
+    expect(ipKey("203.0.113.8", "review")).not.toBe(ipKey("203.0.113.8", "admin"));
+    expect(sameOrigin(new Request("https://meritum.example/api", { headers: { host: "meritum.example", origin: "https://meritum.example" } }))).toBe(true);
+    expect(sameOrigin(new Request("https://meritum.example/api", { headers: { host: "meritum.example", origin: "https://evil.example" } }))).toBe(false);
+    expect(sameOrigin(new Request("https://meritum.example/api", { headers: { host: "meritum.example" } }))).toBe(false);
+  });
+
+  it("uses a mock rate-limit database response to reject at the configured boundary", async () => {
+    vi.resetModules();
+    const counts = new Map<string, number>();
+    vi.doMock("@/lib/supabase", () => ({ db: () => ({ rpc: async (_name: string, args: { p_key: string; p_limit: number }) => {
+      const count = (counts.get(args.p_key) || 0) + 1;
+      counts.set(args.p_key, count);
+      return { data: count <= args.p_limit, error: null };
+    } }) }));
+    const { allowIp } = await import("@/lib/rate-limit");
+    expect(await allowIp("203.0.113.8", "review", 2, 3600)).toBe(true);
+    expect(await allowIp("203.0.113.8", "review", 2, 3600)).toBe(true);
+    expect(await allowIp("203.0.113.8", "review", 2, 3600)).toBe(false);
+    vi.doUnmock("@/lib/supabase");
+  });
+});

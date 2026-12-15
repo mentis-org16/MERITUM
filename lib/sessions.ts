@@ -1,0 +1,7 @@
+import {SignJWT,jwtVerify} from "jose";import {cookies} from "next/headers";
+const secret=()=>{const s=process.env.SESSION_SECRET;if(!s)throw new Error("SESSION_SECRET is not configured");return new TextEncoder().encode(s)};
+export async function setCodeSession(codeId:string){const token=await new SignJWT({code_id:codeId}).setProtectedHeader({alg:"HS256"}).setIssuedAt().setExpirationTime("24h").sign(secret());(await cookies()).set("mr_session",token,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/",maxAge:86400})}
+export async function codeSession(){try{const c=(await cookies()).get("mr_session")?.value;if(!c)return null;const {payload}=await jwtVerify(c,secret());return typeof payload.code_id==="string"?payload.code_id:null}catch{return null}}
+export async function setAdminSession(){const token=await new SignJWT({role:"admin"}).setProtectedHeader({alg:"HS256"}).setIssuedAt().setExpirationTime("12h").sign(secret());(await cookies()).set("mr_admin",token,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/",maxAge:43200})}
+export async function adminSession(){try{const c=(await cookies()).get("mr_admin")?.value;if(!c)return false;const {payload}=await jwtVerify(c,secret());return payload.role==="admin"}catch{return false}}
+export async function clearAdminSession(){(await cookies()).set("mr_admin","",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/",maxAge:0})}

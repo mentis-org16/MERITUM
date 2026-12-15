@@ -1,0 +1,1 @@
+import {NextResponse} from "next/server";export async function GET(){return NextResponse.json({ok:true,aiConfigured:Boolean(process.env.LLM_API_KEY),provider:process.env.LLM_API_KEY?process.env.LLM_PROVIDER||"gemini":"awaiting-configuration"},{headers:{"cache-control":"no-store"}})}

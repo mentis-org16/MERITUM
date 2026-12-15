@@ -1,0 +1,1 @@
+import {NextRequest,NextResponse} from "next/server";import {originGuard} from "@/lib/api-utils";import {clearAdminSession} from "@/lib/sessions";import {audit} from "@/lib/admin-actions";export async function POST(req:NextRequest){const d=originGuard(req);if(d)return d;await clearAdminSession();await audit("admin-logout");return NextResponse.json({ok:true})}

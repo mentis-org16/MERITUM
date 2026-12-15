@@ -1,0 +1,30 @@
+Amina Rahman | Islamabad, Pakistan | amina.rahman@example.com | +92 300 1234567 | https://linkedin.com/in/aminarahman
+
+SUMMARY
+Product-minded software engineer with five years of experience building accessible web products and improving service reliability.
+
+EXPERIENCE
+Software Engineer, Northstar Labs | 2021–Present
+- Led a migration of 14 customer workflows to React and TypeScript, improving page load speed for customers.
+- Built Node.js APIs with PostgreSQL and Redis, supporting backend API development.
+- Automated release checks with GitHub Actions, helping the team deploy changes.
+- Partnered with design and product colleagues to deliver accessible features used by product customers.
+
+Associate Developer, Northstar Labs | 2019–2021
+- Developed JavaScript and CSS components for billing and account management products.
+- Improved database queries and documented operational procedures for the support team.
+
+PROJECTS
+- Created a volunteer scheduling platform using React, Node.js and PostgreSQL for three local organisations.
+- Published a small accessibility testing guide with examples and source code.
+
+SKILLS
+Languages: JavaScript, TypeScript, Python, SQL
+Tools: React, Node.js, PostgreSQL, Redis, GitHub Actions
+Methods: communication, teamwork, reliable, hardworking
+
+EDUCATION
+BS Computer Science, National University of Sciences and Technology | 2019
+
+CERTIFICATIONS
+AWS Certified Cloud Practitioner | 2023

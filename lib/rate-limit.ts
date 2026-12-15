@@ -1,0 +1,3 @@
+import {db} from "@/lib/supabase";import {ipKey} from "@/lib/security";
+export async function allowIp(ip:string,action:string,limit:number,seconds:number){const {data,error}=await db().rpc("rate_limit_allow",{p_key:ipKey(ip,action),p_limit:limit,p_window_seconds:seconds});if(error)throw new Error("Rate limit unavailable");return data===true}
+export async function allowDailyReview(){const limit=Math.max(1,Number(process.env.DAILY_REVIEW_CAP||100));const {data,error}=await db().rpc("rate_limit_allow",{p_key:"global:daily-review",p_limit:limit,p_window_seconds:86400});if(error)throw new Error("Review capacity unavailable");return data===true}
