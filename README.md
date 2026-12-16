@@ -53,6 +53,8 @@ npm audit
 
 Tests cover deterministic score ordering, keyword matching including technical punctuation, evidence quote checks, code hashing/format, origin checks, rate-limit policy, and injection detection. Synthetic binary fixture coverage is added for file parsing. User file buffers are processed in memory and never persisted. File extensions are verified against signatures; PDF page count and extracted text are bounded. Resumes and job descriptions are untrusted input and are never rendered as HTML. API errors do not return stack traces.
 
+Document extraction architecture, provider gates, privacy and billing blockers, mocked adapter test commands, and the results for all seven synthetic CV fixtures are recorded in [docs/DOCUMENT_EXTRACTION.md](docs/DOCUMENT_EXTRACTION.md). External extraction is disabled; production uses the existing parser. Nutrient is blocked from production, and Word2MD remains unavailable until its terms and protocol are verified.
+
 Known limits: the product does not take payments, send email, provide user accounts, edit resumes, or support Urdu. Service-role migrations must be run once by the project owner in Supabase SQL Editor when database-management credentials are unavailable. AI output quality depends on the selected provider and model. Scanned PDFs are rejected; users must export text-based PDFs.
 
 ## Assumptions
