@@ -5,7 +5,7 @@ import {requestIp,publicToken,sameOrigin} from "@/lib/security";
 import {codeSession} from "@/lib/sessions";
 import {allowIp} from "@/lib/rate-limit";
 import {db} from "@/lib/supabase";
-import {parseResume} from "@/lib/file-parser";
+import {extractDocument} from "@/lib/document-extraction";
 import {analyzeWithLLM} from "@/lib/llm";
 import {roles} from "@/lib/roles";
 import {scoreReview} from "@/lib/rubric";
@@ -56,7 +56,7 @@ async function run(req:NextRequest,send:(value:unknown)=>void){
   const {data:lock,error:lockError}=await db().from("codes").update({processing_since:now.toISOString(),processing_token:processingToken}).eq("id",codeId).eq("status","active").gt("expires_at",now.toISOString()).lt("analyses_used",code.analyses_allowed).or(`processing_since.is.null,processing_since.lt.${stale}`).select("id").maybeSingle();
   if(lockError)throw new Error("Could not start analysis");if(!lock)throw new Error("LOCKED");locked=true;
   send({stage:"uploading",message:"Upload received securely."});send({stage:"reading",message:"Reading your file and checking its structure."});
-  const extracted=await parseResume(file);if(extracted.health.words<100)throw new Error("NOT_A_RESUME");
+  const extracted=await extractDocument(file);const health=extracted.health??await (async()=>{const {parseResume}=await import("@/lib/file-parser");return (await parseResume(file)).health})();if(extracted.text.trim().split(/\s+/).length<100)throw new Error("NOT_A_RESUME");
   send({stage:"checking",message:"Checking ATS readability and resume structure."});
   const rolePack=roles.find(role=>role.title===fields.targetRole);const jobDescription=fields.mode==="job"?fields.jobDescription.trim():"";
   const injection=containsPromptInjection(extracted.text)||containsPromptInjection(jobDescription);
@@ -67,8 +67,8 @@ async function run(req:NextRequest,send:(value:unknown)=>void){
   const description=jobDescription.toLocaleLowerCase();
   const fromDescription=(term:{term:string;aliases:string[]})=>description.includes(term.term.toLocaleLowerCase());
   const verifiedKeywords=jobDescription?{required:ai.requiredKeywords.filter(fromDescription).map((term)=>({...term,aliases:term.aliases.filter((alias)=>description.includes(alias.toLocaleLowerCase()))})),preferred:ai.preferredKeywords.filter(fromDescription).map((term)=>({...term,aliases:term.aliases.filter((alias)=>description.includes(alias.toLocaleLowerCase()))}))}:undefined;
-  const result=scoreReview({text:extracted.text,mode:fields.mode,level:fields.level,region:fields.region,targetRole:fields.mode==="job"?(fields.targetRole||"Job description"):"General review",rolePack,jobKeywords:verifiedKeywords,ai,file:extracted.health,injection:injection||ai.injectionAttempt});
-  const token=publicToken();const report={...result,level:fields.level,region:fields.region,fileHealth:extracted.health,createdAt:new Date().toISOString()};
+  const result=scoreReview({text:extracted.text,mode:fields.mode,level:fields.level,region:fields.region,targetRole:fields.mode==="job"?(fields.targetRole||"Job description"):"General review",rolePack,jobKeywords:verifiedKeywords,ai,file:health,injection:injection||ai.injectionAttempt});
+  const token=publicToken();const report={...result,level:fields.level,region:fields.region,fileHealth:health,createdAt:new Date().toISOString()};
   const dailyCap=Number(process.env.DAILY_REVIEW_CAP||100);if(!Number.isSafeInteger(dailyCap)||dailyCap<1||dailyCap>100000)throw new Error("SERVER_CONFIGURATION");
   const {data:reportId,error}=await db().rpc("complete_review",{p_code_id:codeId,p_processing_token:processingToken,p_daily_cap:dailyCap,p_public_token:token,p_mode:fields.mode,p_level:fields.level,p_region:fields.region,p_target_role:fields.mode==="job"?(jobDescription?"Job description":fields.targetRole):null,p_score:result.score,p_band:result.band,p_content_hash:contentHash(report),p_result:report});
   if(error?.message?.includes("daily_review_capacity"))throw new Error("RATE_LIMIT");if(error||!reportId)throw new Error("Could not save report");locked=false;send({done:true,reportToken:token});
