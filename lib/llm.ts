@@ -6,15 +6,21 @@ type Provider = "gemini" | "groq" | "openrouter";
 const providers: Provider[] = ["gemini", "groq", "openrouter"];
 function modelFor(provider:Provider) {
   if(provider==="gemini")return process.env.GEMINI_MODEL?.trim()||(process.env.LLM_PROVIDER?.trim().toLowerCase()==="gemini"?process.env.LLM_MODEL?.trim():"")||"gemini-3.5-flash-lite";
-  if(provider==="groq")return process.env.GROQ_MODEL?.trim()||"llama-3.3-70b-versatile";
-  return process.env.OPENROUTER_MODEL?.trim()||"";
+  if(provider==="groq")return process.env.GROQ_MODEL?.trim()||"qwen/qwen3.8-27b";
+  return process.env.OPENROUTER_MODEL?.trim()||"google/gemma-4-26b-a4b-it-20260403:free";
 }
 function keyFor(provider: Provider) {
   const legacy = process.env.LLM_PROVIDER?.trim().toLowerCase() === provider ? process.env.LLM_API_KEY : "";
   const specific = provider === "gemini" ? process.env.GEMINI_API_KEY : provider === "groq" ? process.env.GROQ_API_KEY : process.env.OPENROUTER_API_KEY;
   return (specific || legacy || "").trim();
 }
-function isConfigured(provider:Provider){return Boolean(keyFor(provider))&&Boolean(modelFor(provider))}
+function isConfigured(provider:Provider){
+  if(!keyFor(provider)||!modelFor(provider))return false;
+  if(provider==="gemini"&&process.env.GEMINI_FREE_TIER_CONFIRMED!=="true")return false;
+  if(provider==="groq"&&process.env.GROQ_FREE_TIER_CONFIRMED!=="true")return false;
+  if(provider==="openrouter"&&!/:free$/.test(modelFor(provider)))return false;
+  return true;
+}
 export function getLLMConfiguration() {
   const available = providers.filter(isConfigured);
   const selected = available[0];
@@ -86,7 +92,6 @@ ${JSON.stringify({
       else if (category === "provider_error") category = "network_error";
       failures.push(category);
       console.warn("[llm] Provider failed", { provider, latencyMs: Date.now() - started, success: false, errorCategory: category, tokenUsage });
-      if (category === "provider_rejected") break;
     }
   }
   throw new Error(failures.includes("invalid_output") ? "LLM_INVALID_OUTPUT" : "LLM_PROVIDER_ERROR");

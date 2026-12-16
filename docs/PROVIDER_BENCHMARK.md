@@ -1,71 +1,28 @@
-# Seven-resume provider benchmark
+# Free-tier provider configuration and smoke test
 
-This report contains aggregate QA signals only; no resume text, quotes, credentials or provider response bodies are written.
+This document records configuration only. The former multi-provider/seven-resume comparison was cancelled and its harness has been removed. No provider comparison or ranking was run.
 
-The three providers receive the same extracted PDF text, level, region, review mode and rubric anchors. Provider order is deliberately bypassed only by this benchmark harness; production order remains Gemini → Groq → OpenRouter.
+## Selected configuration
 
-Cost is estimated only when a verified blended rate is supplied as `GEMINI_USD_PER_MILLION_TOKENS`, `GROQ_USD_PER_MILLION_TOKENS`, or `OPENROUTER_USD_PER_MILLION_TOKENS`; otherwise it is unavailable. Recommendation quality requires human review against source content and is not inferred from speed.
+Production fallback order remains Gemini → Groq → OpenRouter.
 
-## gemini
+| Provider | Model | Free-tier evidence | Local status |
+|---|---|---|---|
+| Gemini | `gemini-3.5-flash-lite` | Google developer forum staff state no shutdown date is announced; account/project rate-limit eligibility still varies. | Not verified by a successful API call. Existing local legacy Gemini key mapping is supported; network/provider requests previously failed. |
+| Groq | `qwen/qwen3.8-27b` | Groq's official free-plan rate-limit table lists 10 RPM, 100 RPD, 8K TPM, 200K TPD; model supports JSON/JSON Schema. | Blocked: no local `GROQ_API_KEY`. Set `GROQ_FREE_TIER_CONFIRMED=true` only for an account confirmed to remain on Free. |
+| OpenRouter | `google/gemma-4-26b-a4b-it-20260403:free` | Official model page lists $0 input/output and JSON structured output. App rejects any OpenRouter model not ending in `:free`. | Key configured locally but not called; no isolated database available for end-to-end smoke test. |
 
-- Availability: configured
-- Completed: 0/7
-- Mean latency of attempted calls: 26 ms
-- Token usage: unavailable
-- Evidence quote accuracy: n/a
-- Findings per resume: n/a
-- Unsupported rewrite-number cases: 0
-- Unsupported non-numeric claims and recommendation quality: manual review required
-- Estimated cost: unavailable without a verified blended token rate
+Gemini and Groq require explicit `*_FREE_TIER_CONFIRMED=true` operator confirmation so a paid account cannot be enabled accidentally. Confirm free-tier status in each provider console and do not attach billing/payment or upgrade the account. Provider credentials, free quota and model access remain account-specific. OpenRouter's `:free` suffix is enforced in code. Models remain environment-configurable.
 
-## groq
+## Smoke-test outcome
 
-- Availability: blocked: credentials/model missing
-- Completed: 0/7
-- Mean latency of attempted calls: n/a
-- Token usage: unavailable
-- Evidence quote accuracy: n/a
-- Findings per resume: n/a
-- Unsupported rewrite-number cases: 0
-- Unsupported non-numeric claims and recommendation quality: manual review required
-- Estimated cost: unavailable without a verified blended token rate
+**Not run; no successful smoke test is claimed.** A real review needs an isolated Supabase project, test-only access code, provider free quota and outbound API network access. The connected Supabase account exposed only `meritum-production`; that database was not queried or modified. The local environment lacked Groq credentials; OpenRouter and Gemini were not called to avoid attaching a provider call to an unisolated customer workflow. Network access from the prior local attempt was unavailable.
 
-## openrouter
+Recommended test sequence after staging is provisioned: apply migrations 001–004, add a test-only code, point local app to that staging project, set only confirmed-free provider variables, submit one synthetic resume, open and refresh the report, then confirm failures preserve allowance and release processing locks. Never use a production code for this test.
 
-- Availability: blocked: credentials/model missing
-- Completed: 0/7
-- Mean latency of attempted calls: n/a
-- Token usage: unavailable
-- Evidence quote accuracy: n/a
-- Findings per resume: n/a
-- Unsupported rewrite-number cases: 0
-- Unsupported non-numeric claims and recommendation quality: manual review required
-- Estimated cost: unavailable without a verified blended token rate
+## Official model references
 
-## Per-resume run status
-
-| Resume index | Provider | Status | Latency | Tokens | Schema | Findings | Verified evidence ratio | Unsupported rewrite numbers |
-|---:|---|---|---:|---:|---:|---:|---:|---:|
-| 1 | gemini | failed (network_error) | 110 | — | — | — | — | 0 |
-| 2 | gemini | failed (network_error) | 12 | — | — | — | — | 0 |
-| 3 | gemini | failed (network_error) | 12 | — | — | — | — | 0 |
-| 4 | gemini | failed (network_error) | 15 | — | — | — | — | 0 |
-| 5 | gemini | failed (network_error) | 14 | — | — | — | — | 0 |
-| 6 | gemini | failed (network_error) | 12 | — | — | — | — | 0 |
-| 7 | gemini | failed (network_error) | 10 | — | — | — | — | 0 |
-| 1 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 2 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 3 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 4 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 5 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 6 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 7 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 1 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 2 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 3 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 4 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 5 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 6 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-| 7 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
-
-Cross-provider consistency, unsupported non-numeric claims, and recommendation quality require manual comparison against the PDFs. They were not evaluable in this run because no provider completed a valid response. No provider is recommended.
+- Gemini model availability and free-tier caveat: [Google AI Developers forum](https://discuss.ai.google.dev/t/how-long-will-gemini-3-5-flash-lite-stay-on-the-free-tier/212376)
+- Groq free plan limits: [Groq rate limits](https://console.groq.com/docs/rate-limits)
+- Groq JSON schema capability: [Groq structured outputs](https://console.groq.com/docs/structured-outputs)
+- OpenRouter free model price and structured output: [Gemma 4 26B A4B free model](https://openrouter.ai/google/gemma-4-26b-a4b-it-20260403%3Afree)

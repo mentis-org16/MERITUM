@@ -28,6 +28,8 @@ beforeEach(() => {
   vi.stubEnv("OPENROUTER_API_KEY", "");
   vi.stubEnv("OPENROUTER_MODEL", "");
   vi.stubEnv("LLM_API_KEY", "");
+  vi.stubEnv("GEMINI_FREE_TIER_CONFIRMED", "");
+  vi.stubEnv("GROQ_FREE_TIER_CONFIRMED", "");
 });
 
 describe("LLM configuration and provider failover", () => {
@@ -53,17 +55,18 @@ describe("LLM configuration and provider failover", () => {
     expect(getLLMConfiguration().configured).toBe(false);
   });
 
-  it("requires an explicit OpenRouter model when that fallback key is present", () => {
+  it("uses only explicitly free OpenRouter model identifiers", () => {
     vi.stubEnv("OPENROUTER_API_KEY", "synthetic-openrouter-key");
-    expect(getLLMConfiguration().configured).toBe(false);
-    vi.stubEnv("OPENROUTER_MODEL", "google/example-model");
-    expect(getLLMConfiguration()).toMatchObject({configured:true,provider:"openrouter",model:"google/example-model"});
+    expect(getLLMConfiguration()).toMatchObject({configured:true,provider:"openrouter",model:"google/gemma-4-26b-a4b-it-20260403:free"});
+    vi.stubEnv("OPENROUTER_MODEL", "google/paid-model");
+    expect(getLLMConfiguration().available).toEqual([]);
   });
 
   it("sends Gemini credentials in a header and parses its structured response", async () => {
     vi.stubEnv("LLM_PROVIDER", "gemini");
     vi.stubEnv("LLM_MODEL", "gemini-3.5-flash-lite");
     vi.stubEnv("LLM_API_KEY", "synthetic-test-key");
+    vi.stubEnv("GEMINI_FREE_TIER_CONFIRMED", "true");
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }],
     }), { status: 200, headers: { "content-type": "application/json" } }));
@@ -101,6 +104,7 @@ describe("LLM configuration and provider failover", () => {
     vi.stubEnv("LLM_PROVIDER", "gemini");
     vi.stubEnv("LLM_MODEL", "gemini-3.5-flash-lite");
     vi.stubEnv("LLM_API_KEY", "synthetic-secret-key");
+    vi.stubEnv("GEMINI_FREE_TIER_CONFIRMED", "true");
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response("private upstream details", { status: 403 })));
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -131,6 +135,8 @@ describe("LLM configuration and provider failover", () => {
     vi.stubEnv("LLM_MODEL", "gemini-3.5-flash-lite");
     vi.stubEnv("LLM_API_KEY", "synthetic-test-key");
     vi.stubEnv("GROQ_API_KEY", "synthetic-groq-key");
+    vi.stubEnv("GEMINI_FREE_TIER_CONFIRMED", "true");
+    vi.stubEnv("GROQ_FREE_TIER_CONFIRMED", "true");
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({
