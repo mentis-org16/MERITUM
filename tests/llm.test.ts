@@ -41,6 +41,7 @@ describe("LLM configuration and provider failover", () => {
       provider: "awaiting-configuration",
       model: undefined,
       available: [],
+      misconfigured: [],
     });
   });
 

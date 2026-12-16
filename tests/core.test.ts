@@ -1,10 +1,12 @@
 import { readFile } from "node:fs/promises";
+import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
 import { parseResume } from "@/lib/file-parser";
-import { codeHash, generateCode, ipKey, normalizeCode, publicToken, safeEqual, sameOrigin } from "@/lib/security";
+import { codeHash, generateCode, ipKey, normalizeCode, publicToken, requestIp, safeEqual, sameOrigin } from "@/lib/security";
 import { matchKeywords, scoreReview } from "@/lib/rubric";
 import { reviewFieldsSchema, type LLMResult } from "@/lib/schemas";
+import { reportSafe } from "@/lib/report-utils";
 
 const fixture = (name: string, ext: string) => readFile(new URL(`./fixtures/${name}.${ext}`, import.meta.url));
 const binary = async (name: string, ext: string) => {
@@ -77,6 +79,30 @@ describe("deterministic rubric", () => {
     expect(injected.categories.reduce((sum,category)=>sum+category.points,0)).toBe(injected.score);
   });
 
+  it("keeps scores independent of model ratings and reconciles categories", async () => {
+    const text=await textFixture("strong");
+    const low={...ai,ratings:{outcomes:{score:0,reason:""},tools:{score:0,reason:""},language:{score:0,reason:""},roleFit:{score:0,reason:""}}};
+    const high={...ai,ratings:{outcomes:{score:4,reason:""},tools:{score:4,reason:""},language:{score:4,reason:""},roleFit:{score:4,reason:""}}};
+    const score=(model:LLMResult)=>scoreReview({text,mode:"general",level:"Student or fresher",region:"Pakistan",targetRole:"",ai:model,file:health(450)});
+    expect(score(low).score).toBe(score(high).score);
+    expect(score(low).categories.reduce((sum,item)=>sum+item.points,0)).toBe(score(low).score);
+  });
+
+  it("replaces rewrites that introduce unsupported facts and asks for verified information", async () => {
+    const model={...ai,rewrites:[{original:"- Built a dashboard",improved:"Built a dashboard used by 10,000 customers, increasing sales 30%.",why:"Impact"}]};
+    const report=scoreReview({text:"- Built a dashboard",mode:"general",level:"1 to 3 years",region:"Pakistan",targetRole:"",ai:model,file:health(200)});
+    expect(report.rewrites[0].improved).not.toContain("10,000");
+    expect(report.rewrites[0].why).toMatch(/verify/i);
+  });
+
+  it("normalizes compatible legacy report fields and rejects malformed reports",async()=>{
+    const text=await textFixture("average");const result=scoreReview({text,mode:"general",level:"3 to 8 years",region:"Pakistan",targetRole:"",ai,file:health(450)});
+    const legacy={...result,score:result.score-1,categories:result.categories.map((category,index)=>index===0?{...category,points:category.points-1}:category)};
+    const normalized=reportSafe(legacy,result.score);
+    expect(normalized?.categories.reduce((sum,category)=>sum+category.points,0)).toBe(result.score);
+    expect(reportSafe({score:"bad",categories:[],findings:[],mode:"general"})).toBeNull();
+  });
+
   it("drops invented evidence and keeps an exact quote after whitespace normalization", () => {
     const result = { ...ai, findings: [
       { category: "Impact", severity: "important" as const, evidence: "invented accomplishment", whyItMatters: "reason", howToFix: "fix" },
@@ -112,7 +138,7 @@ describe("codes and request boundaries", () => {
   });
 
   it("generates normalized codes from the approved alphabet and hashes equivalently", () => {
-    process.env.CODE_PEPPER = "test-pepper";
+    process.env.CODE_PEPPER = "test-pepper-that-is-long-enough-for-security";
     const code = generateCode();
     expect(code).toMatch(/^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
     expect(normalizeCode(` ${code.toLowerCase().replace("-", " - ")} `)).toBe(code.replace("-", ""));
@@ -124,7 +150,7 @@ describe("codes and request boundaries", () => {
   });
 
   it("hashes rate-limit IP keys and enforces exact same-origin checks", () => {
-    process.env.IP_PEPPER = "test-ip-pepper";
+    process.env.IP_PEPPER = "test-ip-pepper-that-is-long-enough-for-security";
     expect(ipKey("203.0.113.8", "review")).not.toContain("203.0.113.8");
     expect(ipKey("203.0.113.8", "review")).not.toBe(ipKey("203.0.113.8", "admin"));
     expect(sameOrigin(new Request("https://meritum.example/api", { headers: { host: "meritum.example", origin: "https://meritum.example" } }))).toBe(true);
@@ -144,6 +170,16 @@ describe("codes and request boundaries", () => {
     expect(await allowIp("203.0.113.8", "review", 2, 3600)).toBe(true);
     expect(await allowIp("203.0.113.8", "review", 2, 3600)).toBe(true);
     expect(await allowIp("203.0.113.8", "review", 2, 3600)).toBe(false);
+    expect(await allowIp(null, "review", 2, 3600)).toBe(false);
     vi.doUnmock("@/lib/supabase");
+  });
+
+  it("uses only a valid trusted edge IP and rejects missing or malformed values",()=>{
+    const forwardedOnly=new NextRequest("https://meritum.example/api",{headers:{"x-forwarded-for":"203.0.113.9, 10.0.0.1"}});
+    expect(requestIp(forwardedOnly)).toBeNull();
+    const trusted=new NextRequest("https://meritum.example/api",{headers:{"x-forwarded-for":"198.51.100.8","x-real-ip":"203.0.113.9"}});
+    expect(requestIp(trusted)).toBe("203.0.113.9");
+    const invalid=new NextRequest("https://meritum.example/api",{headers:{"x-real-ip":"999.1.1.1"}});
+    expect(requestIp(invalid)).toBeNull();
   });
 });

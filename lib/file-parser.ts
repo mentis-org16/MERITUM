@@ -1,3 +1,4 @@
+import "@/lib/server-only";
 import JSZip from "jszip";
 import mammoth from "mammoth";
 import { extractText, getDocumentProxy } from "unpdf";
@@ -14,10 +15,10 @@ export async function parseResume(file: File) {
   let health: FileHealth;
 
   if (name.endsWith(".pdf")) {
-    if (buffer.subarray(0, 4).toString() !== "%PDF") throw new Error("INVALID_FILE");
+    if (!buffer.subarray(0, 1024).includes(Buffer.from("%PDF-"))) throw new Error("INVALID_FILE");
     let doc;
     try {
-      doc = await getDocumentProxy(new Uint8Array(buffer));
+      doc = await getDocumentProxy(new Uint8Array(buffer), { isEvalSupported: false, disableFontFace: true });
     } catch {
       throw new Error("PDF_ENCRYPTED_OR_INVALID");
     }
