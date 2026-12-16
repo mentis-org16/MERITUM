@@ -27,6 +27,7 @@ export function AdminPanel() {
   const [allowed, setAllowed] = useState("1");
   const [generated, setGenerated] = useState<Generated | null>(null);
   const [pending, setPending] = useState(false);
+  const [actionPending, setActionPending] = useState(false);
   const [report, setReport] = useState<ReportDetail | null>(null);
 
   useEffect(() => {
@@ -40,9 +41,11 @@ export function AdminPanel() {
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not refresh admin information."); }
   }
   async function act(url: string) {
+    if (actionPending) return;
     if (url.endsWith("/void") && !window.confirm("Void this access code? It can no longer be redeemed.")) return;
     if (url.endsWith("/reissue") && !window.confirm("Void this code and create a replacement?")) return;
     setError("");
+    setActionPending(true);
     try {
       const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" } });
       const result = await response.json();
@@ -50,6 +53,7 @@ export function AdminPanel() {
       if (result.code) setGenerated({ code: result.code as string });
       await refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The action could not be completed."); }
+    finally { setActionPending(false); }
   }
   async function generate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setPending(true); setError("");
@@ -62,8 +66,10 @@ export function AdminPanel() {
     finally { setPending(false); }
   }
   async function logout() {
-    await fetch("/api/admin/logout", { method: "POST" });
-    router.push("/admin/login");
+    setActionPending(true);
+    try { const response=await fetch("/api/admin/logout", { method: "POST" });const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not sign out.");router.push("/admin/login"); }
+    catch(cause){setError(cause instanceof Error?cause.message:"Could not sign out.");}
+    finally{setActionPending(false);}
   }
   async function showReport(id: string) {
     try {
@@ -81,7 +87,7 @@ export function AdminPanel() {
   if (!data) return <p role="status">{error || "Loading admin information…"}</p>;
   const stats: [string, string | number][] = [["Codes issued", data.stats.codesIssued], ["Redeemed", data.stats.codesRedeemed], ["Reviews completed", data.stats.reviews], ["Average score", data.stats.averageScore], ["Reports below 80", `${data.stats.under80}%`], ["Estimated revenue", `PKR ${data.stats.estimatedRevenue}`]];
   return <div className="admin-panel">
-    <div className="admin-session"><p className="eyebrow">OWNER SESSION / 12 HOURS</p><button className="button" onClick={logout}>Sign out</button></div>
+    <div className="admin-session"><p className="eyebrow">OWNER SESSION / 12 HOURS</p><button className="button" disabled={actionPending} onClick={logout}>Sign out</button></div>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="grid12 admin-stats" style={{ borderTop: "1px solid var(--rule)", padding: "22px 0" }}>
       {stats.map(([title, value]) => <div key={title} style={{ gridColumn: "span 2" }}><p className="eyebrow">{title}</p><p className="display" style={{ fontSize: 28, margin: "5px 0" }}>{value}</p></div>)}
@@ -98,13 +104,13 @@ export function AdminPanel() {
       {data.requests.length === 0 ? <p>No requests yet.</p> : data.requests.map((request) => <div className="admin-request" key={request.id}>
         <div><p style={{ margin: 0 }}><strong>{request.name || "No name provided"}</strong></p><span className="eyebrow">{request.type} · {request.status} · {new Date(request.created_at).toLocaleDateString()}</span></div>
         <div>{request.whatsapp && <a href={`https://wa.me/${request.whatsapp.replace(/\D/g, "")}`}>WhatsApp {request.whatsapp} →</a>}{request.note && <p style={{ margin: "4px 0" }}>{request.note}</p>}{request.report_id && <button className="button" onClick={() => void showReport(request.report_id!)}>View report summary</button>}</div>
-        {request.status !== "handled" && <button className="button" onClick={() => void act(`/api/admin/requests/${request.id}/handled`)}>Mark handled</button>}
+        {request.status !== "handled" && <button className="button" disabled={actionPending} onClick={() => void act(`/api/admin/requests/${request.id}/handled`)}>Mark handled</button>}
       </div>)}
     </section>
     <section className="admin-section"><p className="eyebrow">03 / CODES</p>
       {data.codes.map((code) => <div className="admin-code-row" key={code.id}>
         <div><strong>{code.label || "Unlabelled"}</strong><div className="eyebrow">…{code.code_hint}</div></div><span>{code.status}</span><span>{code.analyses_used}/{code.analyses_allowed} reviews</span><span>{new Date(code.created_at).toLocaleDateString()}</span>
-        <div className="admin-actions">{["unused", "active"].includes(code.status) && <><button className="button" onClick={() => void act(`/api/admin/codes/${code.id}/void`)}>Void</button><button className="button" onClick={() => void act(`/api/admin/codes/${code.id}/reissue`)}>Reissue</button></>}</div>
+        <div className="admin-actions">{["unused", "active"].includes(code.status) && <><button className="button" disabled={actionPending} onClick={() => void act(`/api/admin/codes/${code.id}/void`)}>Void</button><button className="button" disabled={actionPending} onClick={() => void act(`/api/admin/codes/${code.id}/reissue`)}>Reissue</button></>}</div>
       </div>)}
     </section>
     <section className="admin-section"><p className="eyebrow">04 / REPORTS · READ ONLY</p>

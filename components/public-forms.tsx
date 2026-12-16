@@ -9,6 +9,7 @@ export function RequestCode() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [whatsappUrl, setWhatsappUrl] = useState("");
   const submitting = useRef(false);
 
   function close() {
@@ -45,14 +46,11 @@ export function RequestCode() {
 
       const message = `Hey Zaidi, My name is ${trimmedName}, I would like a C.V review code`;
       const link = whatsappLink(message);
+      setWhatsappUrl(link);
       if (whatsappWindow && !whatsappWindow.closed) {
         try {
           whatsappWindow.location.replace(link);
-        } catch {
-          window.location.assign(link);
-        }
-      } else {
-        window.location.assign(link);
+        } catch { /* Keep the request confirmation visible and offer a link. */ }
       }
       setName(trimmedName);
       setSubmitted(true);
@@ -82,7 +80,8 @@ export function RequestCode() {
             </div>
             {submitted ? (
               <div className="request-success" role="status">
-                <p>Your request is saved. WhatsApp is open with a pre-filled message. Press Send in WhatsApp to contact Zaidi.</p>
+                <p>Your request is saved. Continue in WhatsApp with the pre-filled message and press Send.</p>
+                {whatsappUrl && <p><a href={whatsappUrl} target="_blank" rel="noreferrer">Open WhatsApp to continue →</a></p>}
                 <p>Review price: <strong>PKR {reviewPrice()}</strong>. Payment instructions are provided on WhatsApp.</p>
                 <button type="button" className="button" onClick={close}>Done</button>
               </div>

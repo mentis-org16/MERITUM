@@ -13,6 +13,7 @@ export function ReviewFlow() {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [ready, setReady] = useState(false);
+  const [previousReport, setPreviousReport] = useState<string | null>(null);
   const [mode, setMode] = useState<"general" | "job">("general");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +28,8 @@ export function ReviewFlow() {
       const r = await fetch("/api/code/redeem", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
-      if (d.reportToken) { router.push(`/report/${d.reportToken}`); return; }
+      if (d.alreadyUsed && d.reportToken) { router.push(`/report/${d.reportToken}`); return; }
+      setPreviousReport(d.previousReportToken || null);
       setReady(true);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not verify the code."); }
     finally { setBusy(false); }
@@ -56,7 +58,7 @@ export function ReviewFlow() {
         if (done) break;
       }
       if (token) router.push(`/report/${token}`);
-      else throw new Error("The review ended without a report. Your code was not used.");
+      else throw new Error("The connection ended before we could show a report. Re-enter your access code to recover it if the review completed.");
     } catch (e) { setError(e instanceof Error ? e.message : "Review could not be completed."); }
     finally { setBusy(false); }
   }
@@ -78,6 +80,7 @@ export function ReviewFlow() {
       <p style={{ marginTop: 22, color: "var(--muted)" }}>Need a code? <Link href="/">Request one on the home page.</Link></p>
     </form> : <>
       <div style={{ borderTop: "1px solid var(--rule)", paddingTop: 22 }}>
+        {previousReport && <p role="status">A previous report is available. <Link href={`/report/${previousReport}`}>Open your previous report →</Link></p>}
         <p className="eyebrow">01 / CHOOSE YOUR REVIEW</p>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", margin: "18px 0 30px" }}>
           <button type="button" className={`button ${mode === "general" ? "button-primary" : ""}`} onClick={() => setMode("general")}>General review</button>
