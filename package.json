@@ -11,7 +11,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "benchmark:providers": "node scripts/run-provider-benchmark.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.57.4",
