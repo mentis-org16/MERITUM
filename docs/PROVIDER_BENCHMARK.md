@@ -10,12 +10,13 @@ Cost is estimated only when a verified blended rate is supplied as `GEMINI_USD_P
 
 - Availability: configured
 - Completed: 0/7
-- Mean latency of attempted calls: 15 ms
+- Mean latency of attempted calls: 26 ms
 - Token usage: unavailable
 - Evidence quote accuracy: n/a
+- Findings per resume: n/a
 - Unsupported rewrite-number cases: 0
+- Unsupported non-numeric claims and recommendation quality: manual review required
 - Estimated cost: unavailable without a verified blended token rate
-- Recommendation quality: manual comparison required
 
 ## groq
 
@@ -24,9 +25,10 @@ Cost is estimated only when a verified blended rate is supplied as `GEMINI_USD_P
 - Mean latency of attempted calls: n/a
 - Token usage: unavailable
 - Evidence quote accuracy: n/a
+- Findings per resume: n/a
 - Unsupported rewrite-number cases: 0
+- Unsupported non-numeric claims and recommendation quality: manual review required
 - Estimated cost: unavailable without a verified blended token rate
-- Recommendation quality: manual comparison required
 
 ## openrouter
 
@@ -35,34 +37,35 @@ Cost is estimated only when a verified blended rate is supplied as `GEMINI_USD_P
 - Mean latency of attempted calls: n/a
 - Token usage: unavailable
 - Evidence quote accuracy: n/a
+- Findings per resume: n/a
 - Unsupported rewrite-number cases: 0
+- Unsupported non-numeric claims and recommendation quality: manual review required
 - Estimated cost: unavailable without a verified blended token rate
-- Recommendation quality: manual comparison required
 
 ## Per-resume run status
 
-| Resume index | Provider | Status | Latency | Tokens | Schema | Verified evidence ratio | Unsupported rewrite numbers |
-|---:|---|---|---:|---:|---|---:|---:|
-| 1 | gemini | failed (network_error) | 52 | — | — | — | 0 |
-| 2 | gemini | failed (network_error) | 11 | — | — | — | 0 |
-| 3 | gemini | failed (network_error) | 8 | — | — | — | 0 |
-| 4 | gemini | failed (network_error) | 9 | — | — | — | 0 |
-| 5 | gemini | failed (network_error) | 8 | — | — | — | 0 |
-| 6 | gemini | failed (network_error) | 8 | — | — | — | 0 |
-| 7 | gemini | failed (network_error) | 7 | — | — | — | 0 |
-| 1 | groq | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 2 | groq | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 3 | groq | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 4 | groq | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 5 | groq | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 6 | groq | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 7 | groq | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 1 | openrouter | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 2 | openrouter | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 3 | openrouter | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 4 | openrouter | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 5 | openrouter | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 6 | openrouter | blocked: provider key/model not configured | — | — | — | — | 0 |
-| 7 | openrouter | blocked: provider key/model not configured | — | — | — | — | 0 |
+| Resume index | Provider | Status | Latency | Tokens | Schema | Findings | Verified evidence ratio | Unsupported rewrite numbers |
+|---:|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | gemini | failed (network_error) | 110 | — | — | — | — | 0 |
+| 2 | gemini | failed (network_error) | 12 | — | — | — | — | 0 |
+| 3 | gemini | failed (network_error) | 12 | — | — | — | — | 0 |
+| 4 | gemini | failed (network_error) | 15 | — | — | — | — | 0 |
+| 5 | gemini | failed (network_error) | 14 | — | — | — | — | 0 |
+| 6 | gemini | failed (network_error) | 12 | — | — | — | — | 0 |
+| 7 | gemini | failed (network_error) | 10 | — | — | — | — | 0 |
+| 1 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 2 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 3 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 4 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 5 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 6 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 7 | groq | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 1 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 2 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 3 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 4 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 5 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 6 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
+| 7 | openrouter | blocked: provider key/model not configured | — | — | — | — | — | 0 |
 
-No provider is recommended until all providers are available and recommendation quality, unsupported claims, token cost, and consistency have been reviewed against the actual synthetic resumes.
+Cross-provider consistency, unsupported non-numeric claims, and recommendation quality require manual comparison against the PDFs. They were not evaluable in this run because no provider completed a valid response. No provider is recommended.
