@@ -21,7 +21,7 @@ Run the SQL files in `supabase/migrations/` in numeric order in the Supabase SQL
 
 ## Environment variables
 
-See `.env.example`; each variable includes an inline comment. Generate distinct secrets with `openssl rand -base64 32` for `SESSION_SECRET`, `CODE_PEPPER`, `IP_PEPPER` and `CRON_SECRET`. Set `ADMIN_PASSWORD` to a unique high-entropy password. Configure one or more of `GEMINI_API_KEY`, `GROQ_API_KEY` and `OPENROUTER_API_KEY`; providers are attempted in that order. Set model overrides with `GEMINI_MODEL`, `GROQ_MODEL` and `OPENROUTER_MODEL`. `NEXT_PUBLIC_SITE_URL`, WhatsApp number, and prices are public display configuration. Never prefix private keys with `NEXT_PUBLIC_`.
+See `.env.example`; each variable includes an inline comment. Generate distinct secrets with `openssl rand -base64 32` for `SESSION_SECRET`, `CODE_PEPPER`, `IP_PEPPER` and `CRON_SECRET`. Set `ADMIN_PASSWORD` to a unique high-entropy password. Configure one or more of `GEMINI_API_KEY`, `GROQ_API_KEY` and `OPENROUTER_API_KEY`; providers are attempted in that order. Set model overrides with `GEMINI_MODEL`, `GROQ_MODEL` and `OPENROUTER_MODEL`. `OPENROUTER_MODEL` is required when enabling OpenRouter and should be chosen after model evaluation. `NEXT_PUBLIC_SITE_URL`, WhatsApp number, and prices are public display configuration. Never prefix private keys with `NEXT_PUBLIC_`.
 
 ## Deploy to Vercel
 

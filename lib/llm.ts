@@ -3,20 +3,21 @@ import { outputSchemaText, systemPrompt } from "@/lib/prompts";
 
 type Provider = "gemini" | "groq" | "openrouter";
 const providers: Provider[] = ["gemini", "groq", "openrouter"];
-const models: Record<Provider, string> = {
-  gemini: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
-  groq: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
-  openrouter: process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001",
-};
+function modelFor(provider:Provider) {
+  if(provider==="gemini")return process.env.GEMINI_MODEL?.trim()||"gemini-3.5-flash-lite";
+  if(provider==="groq")return process.env.GROQ_MODEL?.trim()||"llama-3.3-70b-versatile";
+  return process.env.OPENROUTER_MODEL?.trim()||"";
+}
 function keyFor(provider: Provider) {
   const legacy = process.env.LLM_PROVIDER?.trim().toLowerCase() === provider ? process.env.LLM_API_KEY : "";
   const specific = provider === "gemini" ? process.env.GEMINI_API_KEY : provider === "groq" ? process.env.GROQ_API_KEY : process.env.OPENROUTER_API_KEY;
   return (specific || legacy || "").trim();
 }
+function isConfigured(provider:Provider){return Boolean(keyFor(provider))&&Boolean(modelFor(provider))}
 export function getLLMConfiguration() {
-  const available = providers.filter((provider) => Boolean(keyFor(provider)));
+  const available = providers.filter(isConfigured);
   const selected = available[0];
-  return { configured: available.length > 0, provider: selected || "awaiting-configuration", model: selected ? models[selected] : undefined, available };
+  return { configured: available.length > 0, provider: selected || "awaiting-configuration", model: selected ? modelFor(selected) : undefined, available };
 }
 
 export async function analyzeWithLLM(input: {
@@ -29,7 +30,7 @@ export async function analyzeWithLLM(input: {
   rolePack: unknown;
   anchors: unknown;
 }): Promise<LLMResult> {
-  const configured = providers.filter((provider) => Boolean(keyFor(provider)));
+  const configured = providers.filter(isConfigured);
   if (!configured.length) {
     if (process.env.NODE_ENV === "production") throw new Error("LIVE_AI_NOT_CONFIGURED");
     return devMock(input);
@@ -64,7 +65,7 @@ ${input.jobDescription.slice(0, 6000)}
         const timeout = Math.min(14_000, deadline - Date.now());
         if (timeout <= 0) throw new Error("deadline");
         const repair = attempt === 1 ? "\nYour previous response was invalid. Return only one corrected JSON object matching the schema. Do not add facts." : "";
-        const response = await requestProvider(provider, keyFor(provider), models[provider], user + repair, timeout);
+        const response = await requestProvider(provider, keyFor(provider), modelFor(provider), user + repair, timeout);
         tokenUsage = response.tokens;
         if (!response.ok) {
           category = response.status === 429 ? "rate_limit" : response.status >= 500 ? "provider_server_error" : "provider_rejected";

@@ -26,6 +26,7 @@ beforeEach(() => {
   vi.stubEnv("GEMINI_API_KEY", "");
   vi.stubEnv("GROQ_API_KEY", "");
   vi.stubEnv("OPENROUTER_API_KEY", "");
+  vi.stubEnv("OPENROUTER_MODEL", "");
   vi.stubEnv("LLM_API_KEY", "");
 });
 
@@ -49,6 +50,13 @@ describe("LLM configuration and provider failover", () => {
     vi.stubEnv("LLM_API_KEY", "present-but-unsupported");
 
     expect(getLLMConfiguration().configured).toBe(false);
+  });
+
+  it("requires an explicit OpenRouter model when that fallback key is present", () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "synthetic-openrouter-key");
+    expect(getLLMConfiguration().configured).toBe(false);
+    vi.stubEnv("OPENROUTER_MODEL", "google/example-model");
+    expect(getLLMConfiguration()).toMatchObject({configured:true,provider:"openrouter",model:"google/example-model"});
   });
 
   it("sends Gemini credentials in a header and parses its structured response", async () => {
