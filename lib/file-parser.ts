@@ -51,12 +51,19 @@ export async function parseResume(file: File) {
     if (buffer[0] !== 0x50 || buffer[1] !== 0x4b) throw new Error("INVALID_FILE");
     let zip: JSZip;
     try {
-      zip = await JSZip.loadAsync(buffer, { checkCRC32: true });
+      // Avoid JSZip's eager CRC pass: it decompresses every archive member before
+      // we can enforce limits on total expanded content.
+      zip = await JSZip.loadAsync(buffer, { checkCRC32: false });
     } catch {
       throw new Error("INVALID_FILE");
     }
     const document = zip.file("word/document.xml");
     if (!document) throw new Error("INVALID_FILE");
+    const members=Object.values(zip.files) as Array<JSZip.JSZipObject & {_data?:{uncompressedSize?:number}}>;
+    if(members.length>256)throw new Error("DOCX_TOO_COMPLEX");
+    const expandedBytes=members.reduce((total,member)=>total+(member._data?.uncompressedSize||0),0);
+    const documentBytes=(document as JSZip.JSZipObject & {_data?:{uncompressedSize?:number}})._data?.uncompressedSize||0;
+    if(expandedBytes>12*1024*1024||documentBytes>8*1024*1024)throw new Error("DOCX_TOO_COMPLEX");
     const xml = await document.async("string");
     const entries = Object.keys(zip.files).join(" ");
     if (/vbaProject|vbaData|\.docm/i.test(entries)) throw new Error("UNSUPPORTED_FILE");

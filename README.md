@@ -17,17 +17,17 @@ Without an LLM key, the application uses a clearly labelled deterministic develo
 
 ## Database setup
 
-Paste `supabase/migrations/001_init.sql` into the Supabase SQL Editor and run it. Every table has RLS enabled and no client policies. Keep only the service-role key in `SUPABASE_SERVICE_ROLE_KEY`; it is server-only. The migration also installs atomic rate-limit and report-completion functions. To purge manually, delete expired rows from `reports`, delete `rate_limits` rows older than one day, then mark expired `unused` codes `void` (the scheduled endpoint does this daily).
+Run the SQL files in `supabase/migrations/` in numeric order in the Supabase SQL Editor before accepting traffic. Every table has RLS enabled and no client policies. Keep only the service-role key in `SUPABASE_SERVICE_ROLE_KEY`; it is server-only. The migrations install atomic rate-limit, report-completion and processing-lock ownership controls. To purge manually, delete expired rows from `reports`, delete `rate_limits` rows older than one day, then mark expired `unused` codes `void` (the scheduled endpoint does this daily).
 
 ## Environment variables
 
-See `.env.example`; each variable includes an inline comment. Generate distinct secrets with `openssl rand -base64 32` for `SESSION_SECRET`, `CODE_PEPPER`, `IP_PEPPER` and `CRON_SECRET`. Set `ADMIN_PASSWORD` to a unique high-entropy password. `LLM_PROVIDER` is `gemini` or `openai`; `LLM_API_KEY` and `LLM_MODEL` must correspond to it. `NEXT_PUBLIC_SITE_URL`, WhatsApp number, and prices are public display configuration. Never prefix private keys with `NEXT_PUBLIC_`.
+See `.env.example`; each variable includes an inline comment. Generate distinct secrets with `openssl rand -base64 32` for `SESSION_SECRET`, `CODE_PEPPER`, `IP_PEPPER` and `CRON_SECRET`. Set `ADMIN_PASSWORD` to a unique high-entropy password. Configure one or more of `GEMINI_API_KEY`, `GROQ_API_KEY` and `OPENROUTER_API_KEY`; providers are attempted in that order. Set model overrides with `GEMINI_MODEL`, `GROQ_MODEL` and `OPENROUTER_MODEL`. `NEXT_PUBLIC_SITE_URL`, WhatsApp number, and prices are public display configuration. Never prefix private keys with `NEXT_PUBLIC_`.
 
 ## Deploy to Vercel
 
 1. Import `mentis-org16/MERITUM` from GitHub as a Next.js project.
-2. Set the environment variables in `.env.example` in Vercel Project Settings for Production and Preview as appropriate.
-3. Run the migration in Supabase SQL Editor before accepting production traffic.
+2. Set required environment variables from `.env.example` in Vercel Project Settings for Production and Preview as appropriate. Add provider credentials only in the server environment.
+3. Run every migration in Supabase SQL Editor, in order, before accepting production traffic.
 4. Deploy. `vercel.json` schedules `/api/cron/purge` daily; configure the same `CRON_SECRET` value in Vercel and the deployment environment.
 5. Confirm `NEXT_PUBLIC_SITE_URL` matches the deployed canonical URL, then run a full test review with a dedicated code and test resume.
 

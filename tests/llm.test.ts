@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { analyzeWithLLM, getLLMConfiguration } from "@/lib/llm";
 
 const result = {
@@ -22,7 +22,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("LLM configuration and Gemini adapter", () => {
+beforeEach(() => {
+  vi.stubEnv("GEMINI_API_KEY", "");
+  vi.stubEnv("GROQ_API_KEY", "");
+  vi.stubEnv("OPENROUTER_API_KEY", "");
+  vi.stubEnv("LLM_API_KEY", "");
+});
+
+describe("LLM configuration and provider failover", () => {
   it("uses the supported Gemini default and reports missing credentials", () => {
     vi.stubEnv("LLM_PROVIDER", "gemini");
     vi.stubEnv("LLM_MODEL", "");
@@ -30,13 +37,14 @@ describe("LLM configuration and Gemini adapter", () => {
 
     expect(getLLMConfiguration()).toEqual({
       configured: false,
-      provider: "gemini",
-      model: "gemini-3.5-flash-lite",
+      provider: "awaiting-configuration",
+      model: undefined,
+      available: [],
     });
   });
 
-  it("rejects an unsupported provider in health configuration", () => {
-    vi.stubEnv("LLM_PROVIDER", "groq");
+  it("ignores a legacy credential for an unsupported provider", () => {
+    vi.stubEnv("LLM_PROVIDER", "unsupported");
     vi.stubEnv("LLM_MODEL", "some-model");
     vi.stubEnv("LLM_API_KEY", "present-but-unsupported");
 
@@ -70,7 +78,8 @@ describe("LLM configuration and Gemini adapter", () => {
     expect(String(url)).not.toContain("key=");
     expect(JSON.parse(String(init?.body)).generationConfig).toEqual({
       responseMimeType: "application/json",
-      maxOutputTokens: 5000,
+      maxOutputTokens: 3500,
+      temperature: 0,
     });
   });
 
@@ -92,22 +101,27 @@ describe("LLM configuration and Gemini adapter", () => {
       anchors: null,
     })).rejects.toThrow("LLM_PROVIDER_ERROR");
 
-    expect(warning).toHaveBeenCalledExactlyOnceWith("[llm] Provider request failed", {
+    expect(warning).toHaveBeenCalledExactlyOnceWith("[llm] Provider failed", {
       provider: "gemini",
-      status: 403,
+      latencyMs: expect.any(Number),
+      success: false,
+      errorCategory: "provider_rejected",
+      tokenUsage: null,
     });
     expect(JSON.stringify(warning.mock.calls)).not.toContain("synthetic-secret-key");
     expect(JSON.stringify(warning.mock.calls)).not.toContain("private upstream details");
   });
 
-  it("retries one transient Gemini 503 and parses the successful response", async () => {
+  it("falls back from a transient Gemini failure to Groq", async () => {
     vi.stubEnv("LLM_PROVIDER", "gemini");
     vi.stubEnv("LLM_MODEL", "gemini-3.5-flash-lite");
     vi.stubEnv("LLM_API_KEY", "synthetic-test-key");
+    vi.stubEnv("GROQ_API_KEY", "synthetic-groq-key");
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({
-        candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }],
+        choices: [{ message: { content: JSON.stringify(result) } }],
+        usage: { prompt_tokens: 100, completion_tokens: 50 },
       }), { status: 200, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -125,5 +139,6 @@ describe("LLM configuration and Gemini adapter", () => {
 
     expect(parsed).toEqual(result);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1][0])).toBe("https://api.groq.com/openai/v1/chat/completions");
   });
 });

@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 const migration = await readFile(new URL("../supabase/migrations/001_init.sql", import.meta.url), "utf8");
+const securityMigration = await readFile(new URL("../supabase/migrations/002_review_lock_ownership.sql", import.meta.url), "utf8");
+const reissueMigration = await readFile(new URL("../supabase/migrations/003_atomic_code_reissue.sql", import.meta.url), "utf8");
 const requestsRoute = await readFile(new URL("../app/api/requests/route.ts", import.meta.url), "utf8");
 
 describe("Supabase transaction invariants", () => {
@@ -21,6 +23,22 @@ describe("Supabase transaction invariants", () => {
       expect(migration).toMatch(new RegExp(`alter table ${table} enable row level security`, "i"));
     }
     expect(migration).toMatch(/revoke all on function rate_limit_allow[\s\S]*?from public,anon,authenticated/i);
+  });
+
+  it("binds review completion to the owning lock and counts only committed reviews", () => {
+    expect(securityMigration).toMatch(/processing_token=p_processing_token/);
+    expect(securityMigration).toMatch(/expires_at>now\(\)/);
+    expect(securityMigration).toMatch(/rate_limit_allow\('global:daily-review'/);
+    expect(securityMigration).toMatch(/daily_review_capacity_exhausted/);
+    expect(securityMigration).toMatch(/drop function if exists complete_review/);
+  });
+
+  it("reissues an eligible code and inserts its replacement in one database transaction", () => {
+    expect(reissueMigration).toMatch(/for update/i);
+    expect(reissueMigration).toMatch(/status in \('unused','active'\)/);
+    expect(reissueMigration.indexOf("update codes set status='void'")).toBeGreaterThan(-1);
+    expect(reissueMigration.indexOf("insert into codes")).toBeGreaterThan(reissueMigration.indexOf("update codes set status='void'"));
+    expect(reissueMigration).toMatch(/revoke all on function reissue_code/);
   });
 
   it("associates rebuild requests with an unexpired report token", () => {

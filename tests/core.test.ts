@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
+import JSZip from "jszip";
 import { parseResume } from "@/lib/file-parser";
 import { codeHash, generateCode, ipKey, normalizeCode, publicToken, safeEqual, sameOrigin } from "@/lib/security";
 import { matchKeywords, scoreReview } from "@/lib/rubric";
@@ -47,6 +48,13 @@ describe("synthetic document fixtures", () => {
     await expect(parseResume(new File(["not a pdf"], "fake.pdf"))).rejects.toThrow("INVALID_FILE");
     await expect(parseResume(new File(["legacy"], "resume.doc"))).rejects.toThrow("UNSUPPORTED_FILE");
   });
+
+  it("rejects DOCX archives whose expanded XML exceeds the parser budget", async () => {
+    const archive=new JSZip();
+    archive.file("word/document.xml",`<w:document>${"x".repeat(8*1024*1024+1)}</w:document>`);
+    const bytes=await archive.generateAsync({type:"uint8array",compression:"DEFLATE"});
+    await expect(parseResume(new File([bytes.buffer as ArrayBuffer],"oversized.docx"))).rejects.toThrow("DOCX_TOO_COMPLEX");
+  });
 });
 
 describe("deterministic rubric", () => {
@@ -66,6 +74,7 @@ describe("deterministic rubric", () => {
     const injected = scoreReview({ text, mode: "general", level: "3 to 8 years", region: "Pakistan", targetRole: "", ai, file: health(450), injection: true });
     expect(injected.score).toBe(baseline.score - 10);
     expect(injected.findings.some((item) => item.id === "prompt-injection")).toBe(true);
+    expect(injected.categories.reduce((sum,category)=>sum+category.points,0)).toBe(injected.score);
   });
 
   it("drops invented evidence and keeps an exact quote after whitespace normalization", () => {

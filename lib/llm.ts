@@ -1,20 +1,22 @@
 import { llmResultSchema, type LLMResult } from "@/lib/schemas";
 import { outputSchemaText, systemPrompt } from "@/lib/prompts";
 
-const DEFAULT_MODELS = {
-  gemini: "gemini-3.5-flash-lite",
-  openai: "gpt-4o-mini",
-} as const;
-
+type Provider = "gemini" | "groq" | "openrouter";
+const providers: Provider[] = ["gemini", "groq", "openrouter"];
+const models: Record<Provider, string> = {
+  gemini: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+  groq: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+  openrouter: process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001",
+};
+function keyFor(provider: Provider) {
+  const legacy = process.env.LLM_PROVIDER?.trim().toLowerCase() === provider ? process.env.LLM_API_KEY : "";
+  const specific = provider === "gemini" ? process.env.GEMINI_API_KEY : provider === "groq" ? process.env.GROQ_API_KEY : process.env.OPENROUTER_API_KEY;
+  return (specific || legacy || "").trim();
+}
 export function getLLMConfiguration() {
-  const provider = (process.env.LLM_PROVIDER || "gemini").trim().toLowerCase();
-  const defaultModel = DEFAULT_MODELS[provider as keyof typeof DEFAULT_MODELS] || "";
-  const model = (process.env.LLM_MODEL || defaultModel).trim();
-  const configured = Boolean(process.env.LLM_API_KEY?.trim())
-    && (provider === "gemini" || provider === "openai")
-    && Boolean(model);
-
-  return { configured, provider, model };
+  const available = providers.filter((provider) => Boolean(keyFor(provider)));
+  const selected = available[0];
+  return { configured: available.length > 0, provider: selected || "awaiting-configuration", model: selected ? models[selected] : undefined, available };
 }
 
 export async function analyzeWithLLM(input: {
@@ -27,9 +29,8 @@ export async function analyzeWithLLM(input: {
   rolePack: unknown;
   anchors: unknown;
 }): Promise<LLMResult> {
-  const key = process.env.LLM_API_KEY?.trim();
-  const { provider, model } = getLLMConfiguration();
-  if (!key) {
+  const configured = providers.filter((provider) => Boolean(keyFor(provider)));
+  if (!configured.length) {
     if (process.env.NODE_ENV === "production") throw new Error("LIVE_AI_NOT_CONFIGURED");
     return devMock(input);
   }
@@ -52,68 +53,65 @@ ${input.text.slice(0, 12000)}
 ${input.jobDescription.slice(0, 6000)}
 </JOB_DESCRIPTION>`;
 
-  let raw = "";
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (provider === "gemini") {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-      const request = {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": key },
-        signal: AbortSignal.timeout(50000),
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: "user", parts: [{ text: user }] }],
-          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 5000 },
-        }),
-      };
-      let response: Response | undefined;
-      for (let providerAttempt = 0; providerAttempt < 2; providerAttempt++) {
-        response = await fetch(url, request);
-        if (response.ok) break;
-        if (response.status === 503 && providerAttempt === 0) {
-          console.warn("[llm] Gemini temporarily unavailable; retrying once", { status: response.status });
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          continue;
-        }
-        break;
-      }
-      if (!response?.ok) {
-        console.warn("[llm] Provider request failed", { provider, status: response?.status ?? 0 });
-        throw new Error("LLM_PROVIDER_ERROR");
-      }
-      const json = await response.json();
-      raw = json.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("") || "";
-    } else if (provider === "openai") {
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-        signal: AbortSignal.timeout(50000),
-        body: JSON.stringify({
-          model,
-          temperature: 0,
-          max_tokens: 5000,
-          response_format: { type: "json_object" },
-          messages: [{ role: "system", content: systemPrompt }, { role: "user", content: user }],
-        }),
-      });
-      if (!response.ok) {
-        console.warn("[llm] Provider request failed", { provider, status: response.status });
-        throw new Error("LLM_PROVIDER_ERROR");
-      }
-      const json = await response.json();
-      raw = json.choices?.[0]?.message?.content || "";
-    } else {
-      throw new Error("Unsupported LLM provider");
-    }
-
+  const deadline = Date.now() + 42_000;
+  const failures: string[] = [];
+  for (const provider of configured) {
+    const started = Date.now();
+    let category = "provider_error";
+    let tokenUsage: number | null = null;
     try {
-      return llmResultSchema.parse(JSON.parse(raw));
-    } catch {
-      if (attempt === 1) throw new Error("LLM_INVALID_OUTPUT");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const timeout = Math.min(14_000, deadline - Date.now());
+        if (timeout <= 0) throw new Error("deadline");
+        const repair = attempt === 1 ? "\nYour previous response was invalid. Return only one corrected JSON object matching the schema. Do not add facts." : "";
+        const response = await requestProvider(provider, keyFor(provider), models[provider], user + repair, timeout);
+        tokenUsage = response.tokens;
+        if (!response.ok) {
+          category = response.status === 429 ? "rate_limit" : response.status >= 500 ? "provider_server_error" : "provider_rejected";
+          throw new Error(category);
+        }
+        try {
+          const parsed = llmResultSchema.parse(JSON.parse(response.raw));
+          console.info("[llm] Provider completed", { provider, latencyMs: Date.now() - started, success: true, tokenUsage });
+          return parsed;
+        } catch {
+          category = "invalid_output";
+          if (attempt === 1) throw new Error(category);
+        }
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === "deadline") category = "deadline";
+      else if (error instanceof Error && error.name === "TimeoutError") category = "timeout";
+      else if (error instanceof Error && error.message === "invalid_output") category = "invalid_output";
+      else if (error instanceof Error && error.message === "rate_limit") category = "rate_limit";
+      else if (category === "provider_error") category = "network_error";
+      failures.push(category);
+      console.warn("[llm] Provider failed", { provider, latencyMs: Date.now() - started, success: false, errorCategory: category, tokenUsage });
+      if (category === "provider_rejected") break;
     }
   }
+  throw new Error(failures.includes("invalid_output") ? "LLM_INVALID_OUTPUT" : "LLM_PROVIDER_ERROR");
+}
 
-  throw new Error("LLM_INVALID_OUTPUT");
+async function requestProvider(provider: Provider, key: string, model: string, user: string, timeoutMs: number) {
+  const signal = AbortSignal.timeout(timeoutMs);
+  let url: string, headers: Record<string, string>, body: unknown;
+  if (provider === "gemini") {
+    url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    headers = { "content-type": "application/json", "x-goog-api-key": key };
+    body = { systemInstruction: { parts: [{ text: systemPrompt }] }, contents: [{ role: "user", parts: [{ text: user }] }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: 3500, temperature: 0 } };
+  } else {
+    url = provider === "groq" ? "https://api.groq.com/openai/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions";
+    headers = { "content-type": "application/json", authorization: `Bearer ${key}` };
+    body = { model, temperature: 0, max_tokens: 3500, response_format: { type: "json_object" }, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: user }] };
+  }
+  const response = await fetch(url, { method: "POST", headers, signal, body: JSON.stringify(body) });
+  if (!response.ok) return { ok: false, status: response.status, raw: "", tokens: null as number | null };
+  const json = await response.json();
+  const raw = provider === "gemini" ? json.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("") || "" : json.choices?.[0]?.message?.content || "";
+  const usage = json.usageMetadata || json.usage;
+  const tokens = Number(usage?.totalTokenCount ?? ((usage?.prompt_tokens || 0) + (usage?.completion_tokens || 0))) || null;
+  return { ok: true, status: response.status, raw, tokens };
 }
 
 function devMock(input: { text: string; mode: "general" | "job"; targetRole: string }): LLMResult {
