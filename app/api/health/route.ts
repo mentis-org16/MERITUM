@@ -1,17 +1,18 @@
 import { NextResponse } from "next/server";
-import { getLLMConfiguration } from "@/lib/llm";
 import { db } from "@/lib/supabase";
+import { serverConfigurationStatus } from "@/lib/config-validation";
 
 export async function GET() {
-  const aiConfigured=getLLMConfiguration().configured;
+  const configuration=serverConfigurationStatus();
+  const aiConfigured=configuration.llm;
   let databaseReady=false;
-  if(process.env.SUPABASE_URL&&process.env.SUPABASE_SERVICE_ROLE_KEY){
+  if(configuration.database){
     try{const {error}=await db().from("codes").select("id").limit(1);databaseReady=!error}catch{databaseReady=false}
   }
-  const ready=aiConfigured&&databaseReady;
+  const ready=aiConfigured&&databaseReady&&configuration.auth&&configuration.cron;
   return NextResponse.json({
     ok: ready,
     ready,
-    services:{database:databaseReady,llm:aiConfigured},
+    services:{database:databaseReady,llm:aiConfigured,authentication:configuration.auth,cron:configuration.cron},
   }, { status:ready?200:503,headers: { "cache-control": "no-store" } });
 }

@@ -1,3 +1,4 @@
+import "@/lib/server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];

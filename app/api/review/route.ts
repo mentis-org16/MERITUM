@@ -16,7 +16,7 @@ export const maxDuration=60;
 const messages:Record<string,string>={
  SCANNED_PDF:"This PDF has little or no selectable text. ATS systems may not read it either. Export a text-based PDF from Word or Google Docs, then retry.",DOCX_TOO_COMPLEX:"This DOCX contains too much compressed document data to process safely. Please resave it as a standard DOCX or PDF and try again.",
  INVALID_JOB_TARGET:"Choose a target role or paste a job description before starting a job-specific review.",
- NOT_A_RESUME:"This file does not appear to contain a resume. Please choose a resume and try again.",UNSUPPORTED_FILE:"Please export your resume as a PDF or DOCX file.",INVALID_FILE:"The file could not be read. Please export a new PDF or DOCX and try again.",FILE_TOO_LARGE:"The file is larger than 4 MB. Please choose a smaller file.",TOO_MANY_PAGES:"The PDF has more than 6 pages. Please shorten it and try again.",PDF_ENCRYPTED_OR_INVALID:"This PDF is password-protected or damaged. Please export a new, unlocked PDF.",LIVE_AI_NOT_CONFIGURED:"Live AI analysis is awaiting configuration. Your code has not been used. Please try again later.",LLM_PROVIDER_ERROR:"The analysis provider is temporarily unavailable. Your code has not been used. Please try again.",LLM_INVALID_OUTPUT:"We could not validate the analysis response. Your code has not been used. Please try again.",RATE_LIMIT:"Please try again later.",LOCKED:"A review is already in progress for this code. Wait a few minutes before retrying.",NO_SESSION:"Enter a valid access code before starting a review."
+ NOT_A_RESUME:"This file does not appear to contain a resume. Please choose a resume and try again.",UNSUPPORTED_FILE:"Please export your resume as a PDF or DOCX file.",INVALID_FILE:"The file could not be read. Please export a new PDF or DOCX and try again.",FILE_TOO_LARGE:"The file is larger than 4 MB. Please choose a smaller file.",TOO_MANY_PAGES:"The PDF has more than 6 pages. Please shorten it and try again.",PDF_ENCRYPTED_OR_INVALID:"This PDF is password-protected or damaged. Please export a new, unlocked PDF.",LIVE_AI_NOT_CONFIGURED:"Live AI analysis is awaiting configuration. Your code has not been used. Please try again later.",LLM_CONFIGURATION_INVALID:"A configured analysis provider is missing a required setting. Your code has not been used. Please contact support.",LLM_PROVIDER_ERROR:"The analysis provider is temporarily unavailable. Your code has not been used. Please try again.",LLM_INVALID_OUTPUT:"We could not validate the analysis response. Your code has not been used. Please try again.",RATE_LIMIT:"Please try again later.",LOCKED:"A review is already in progress for this code. Wait a few minutes before retrying.",NO_SESSION:"Enter a valid access code before starting a review."
 };
 function publicError(error:unknown){const message=error instanceof Error?error.message:"";return messages[message]||"We could not complete the review. Your code has not been used. Please try again."}
 export async function POST(req:NextRequest){
@@ -27,12 +27,21 @@ export async function POST(req:NextRequest){
  const stream=new ReadableStream<Uint8Array>({start(controller){const send=(value:unknown)=>{try{controller.enqueue(encoder.encode(JSON.stringify(value)+"\n"))}catch{}};void run(req,send).then(()=>{try{controller.close()}catch{}}).catch(()=>{send({error:"We could not complete the review. Your code has not been used. Please try again."});try{controller.close()}catch{}})}});
  return new Response(stream,{headers:{"content-type":"application/x-ndjson; charset=utf-8","cache-control":"no-store, no-transform","x-content-type-options":"nosniff"}});
 }
+async function limitedFormData(req:Request){
+ const reader=req.body?.getReader();if(!reader)return new FormData();
+ const chunks:Uint8Array[]=[];let total=0;const max=4.5*1024*1024;
+ try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>max){await reader.cancel();throw new Error("FILE_TOO_LARGE")}chunks.push(value)}}finally{reader.releaseLock()}
+ const headers=new Headers(req.headers);headers.delete("content-length");
+ const body=new Uint8Array(total);let offset=0;for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.byteLength}
+ const exactBuffer=body.buffer.slice(body.byteOffset,body.byteOffset+body.byteLength) as ArrayBuffer;
+ return new Request(req.url,{method:"POST",headers,body:new Blob([exactBuffer])}).formData();
+}
 async function run(req:NextRequest,send:(value:unknown)=>void){
  let codeId:string|null=null,locked=false,processingToken:string|null=null;
  try{
   if(!await allowIp(requestIp(req),"review",5,3600))throw new Error("RATE_LIMIT");
   codeId=await codeSession();if(!codeId)throw new Error("NO_SESSION");
-  const form=await req.formData();
+  const form=await limitedFormData(req);
   const parsedFields=reviewFieldsSchema.safeParse({mode:form.get("mode"),level:form.get("level"),region:form.get("region"),targetRole:form.get("targetRole"),jobDescription:form.get("jobDescription"),website:form.get("website")});
   if(!parsedFields.success||parsedFields.data.website)throw new Error("Invalid fields");
   if(parsedFields.data.mode==="job"&&!parsedFields.data.targetRole&&!parsedFields.data.jobDescription.trim())throw new Error("INVALID_JOB_TARGET");
