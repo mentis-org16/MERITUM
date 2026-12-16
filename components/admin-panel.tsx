@@ -40,6 +40,8 @@ export function AdminPanel() {
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not refresh admin information."); }
   }
   async function act(url: string) {
+    if (url.endsWith("/void") && !window.confirm("Void this access code? It can no longer be redeemed.")) return;
+    if (url.endsWith("/reissue") && !window.confirm("Void this code and create a replacement?")) return;
     setError("");
     try {
       const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" } });
