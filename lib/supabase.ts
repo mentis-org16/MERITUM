@@ -28,6 +28,7 @@ type Database = {
       rate_limit_allow: { Args: { p_key: string; p_limit: number; p_window_seconds: number }; Returns: boolean };
       complete_review: { Args: { p_code_id: string; p_processing_token: string; p_daily_cap: number; p_public_token: string; p_mode: string; p_level: string; p_region: string; p_target_role: string | null; p_score: number; p_band: string; p_content_hash: string; p_result: Json }; Returns: string };
       reissue_code: { Args: { p_id: string; p_code_hash: string; p_code_hint: string }; Returns: string };
+      admin_overview: { Args: Record<string, never>; Returns: { codes_issued: number; codes_redeemed: number; codes_used: number; reviews: number; average_score: number; under_80: number }[] };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
