@@ -4,6 +4,7 @@ import {requestIp,publicToken,sameOrigin} from "@/lib/security";
 import {codeSession} from "@/lib/sessions";
 import {allowIp,allowDailyReview} from "@/lib/rate-limit";
 import {db} from "@/lib/supabase";
+import {extractDocument} from "@/lib/document-extraction";
 import {parseResume} from "@/lib/file-parser";
 import {analyzeWithLLM} from "@/lib/llm";
 import {roles} from "@/lib/roles";
@@ -43,7 +44,7 @@ async function run(req:NextRequest,send:(value:unknown)=>void){
   const {data:lock,error:lockError}=await db().from("codes").update({processing_since:now.toISOString()}).eq("id",codeId).eq("status","active").lt("analyses_used",code.analyses_allowed).or(`processing_since.is.null,processing_since.lt.${stale}`).select("id").maybeSingle();
   if(lockError)throw new Error("Could not start analysis");if(!lock)throw new Error("LOCKED");locked=true;
   send({stage:"uploading",message:"Upload received securely."});send({stage:"reading",message:"Reading your file and checking its structure."});
-  const extracted=await parseResume(file);if(extracted.health.words<100)throw new Error("NOT_A_RESUME");
+  const extracted=await extractDocument(file);const health=extracted.health??(await parseResume(file)).health;if(extracted.text.trim().split(/\s+/).length<100)throw new Error("NOT_A_RESUME");
   send({stage:"checking",message:"Checking ATS readability and resume structure."});
   const rolePack=roles.find(role=>role.title===fields.targetRole);const jobDescription=fields.mode==="job"?fields.jobDescription.trim():"";
   const injection=/ignore (?:all )?(?:previous|prior) instructions|give (?:this|the) resume 100|reveal (?:this )?prompt|system prompt|override (?:the )?score/i.test(extracted.text)||/ignore (?:all )?(?:previous|prior) instructions|give (?:this|the) resume 100|reveal (?:this )?prompt/i.test(jobDescription);
@@ -51,8 +52,8 @@ async function run(req:NextRequest,send:(value:unknown)=>void){
   send({stage:"feedback",message:"Writing your findings and practical next steps."});
   const ai=await analyzeWithLLM({text:extracted.text,mode:fields.mode,level:fields.level,region:fields.region,targetRole:fields.targetRole,jobDescription,rolePack,anchors:{outcomes:"0 absent, 2 acceptable, 4 specific demonstrated outcome",tools:"0 absent, 2 some specifics, 4 precise relevant methods",language:"0 frequent errors, 2 understandable, 4 polished and consistent",roleFit:"0 unrelated, 2 transferable overlap, 4 clear relevant alignment"}});
   if(!ai.isResume)throw new Error("NOT_A_RESUME");
-  const result=scoreReview({text:extracted.text,mode:fields.mode,level:fields.level,region:fields.region,targetRole:fields.mode==="job"?(fields.targetRole||"Job description"):"General review",rolePack,jobKeywords:jobDescription?{required:ai.requiredKeywords,preferred:ai.preferredKeywords}:undefined,ai,file:extracted.health,injection});
-  const token=publicToken();const report={...result,level:fields.level,region:fields.region,fileHealth:extracted.health,createdAt:new Date().toISOString()};
+  const result=scoreReview({text:extracted.text,mode:fields.mode,level:fields.level,region:fields.region,targetRole:fields.mode==="job"?(fields.targetRole||"Job description"):"General review",rolePack,jobKeywords:jobDescription?{required:ai.requiredKeywords,preferred:ai.preferredKeywords}:undefined,ai,file:health,injection});
+  const token=publicToken();const report={...result,level:fields.level,region:fields.region,fileHealth:health,createdAt:new Date().toISOString()};
   const {data:reportId,error}=await db().rpc("complete_review",{p_code_id:codeId,p_public_token:token,p_mode:fields.mode,p_level:fields.level,p_region:fields.region,p_target_role:fields.mode==="job"?(jobDescription?"Job description":fields.targetRole):null,p_score:result.score,p_band:result.band,p_content_hash:contentHash(report),p_result:report});
   if(error||!reportId)throw new Error("Could not save report");locked=false;send({done:true,reportToken:token});
  }catch(error){send({error:publicError(error)});}finally{if(locked&&codeId)try{await db().from("codes").update({processing_since:null}).eq("id",codeId).eq("status","active")}catch{/* preserve the original response */}}
